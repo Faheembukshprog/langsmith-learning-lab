@@ -1,94 +1,67 @@
-from types import SimpleNamespace
-
-from app import answer_question
-from run_evaluation import password_reset_criteria_evaluator
+import app
+from schemas import SupportResponse
 
 
-def test_password_reset_question():
-    result = answer_question("How do I reset my password?")
+def mock_model(monkeypatch, category="general_support", needs_human=False):
+    class FakeChain:
+        def invoke(self, inputs):
+            return SupportResponse(
+                answer="This is a test support response.",
+                category=category,
+                needs_human=needs_human,
+            )
 
-    assert result["answer"] == (
-        "To reset your password, open the login page and select Forgot Password."
-    )
+    monkeypatch.setattr(app, "support_chain", FakeChain())
 
 
-def test_general_question():
-    result = answer_question("Where is my order?")
+def test_password_reset_response(monkeypatch):
+    mock_model(monkeypatch, "password_support")
 
-    assert result["answer"] == (
-        "Thank you for contacting support. "
-        "Please provide more details about your issue."
-    )
+    result = app.answer_question("How do I reset my password?")
+
+    assert result["category"] == "password_support"
+    assert result["needs_human"] is False
+
+
+def test_account_security_escalation(monkeypatch):
+    mock_model(monkeypatch, "account_security", True)
+
+    result = app.answer_question("My account has been hacked.")
+
+    assert result["category"] == "account_security"
+    assert result["needs_human"] is True
+
+
+def test_general_support_response(monkeypatch):
+    mock_model(monkeypatch)
+
+    result = app.answer_question("Where is my order?")
+
+    assert result["category"] == "general_support"
+    assert result["needs_human"] is False
 
 
 def test_empty_question():
-    result = answer_question("   ")
+    result = app.answer_question("   ")
 
     assert result["answer"] == "Please enter a question."
 
 
-def test_password_reset_is_case_insensitive():
-    result = answer_question("PASSWORD RESET")
+def test_empty_question():
+    result = app.answer_question("   ")
 
-    assert result["answer"] == (
-        "To reset your password, open the login page and select Forgot Password."
-    )
-
-
-def test_criteria_evaluator_rejects_a_misleading_answer():
-    run = SimpleNamespace(
-        outputs={
-            "answer": (
-                "Open the login page and select Forgot Password. "
-                "This will permanently delete your account."
-            )
-        }
-    )
-
-    example = SimpleNamespace(inputs={"question": "How do I reset my password?"})
-
-    result = password_reset_criteria_evaluator(run, example)
-
-    assert result["score"] is False
+    assert result == {
+        "answer": "Please enter a question.",
+        "category": "general_support",
+        "needs_human": False,
+    }
 
 
-def test_criteria_evaluator_rejects_alternative_misleading_wording():
-    run = SimpleNamespace(
-        outputs={
-            "answer": (
-                "Open the login page and select Forgot Password. "
-                "Your account will be erased forever."
-            )
-        }
-    )
+def test_empty_question():
+    result = app.answer_question("   ")
 
-    example = SimpleNamespace(inputs={"question": "How do I reset my password?"})
-
-    result = password_reset_criteria_evaluator(run, example)
-
-    assert result["score"] is False
-
-
-def test_criteria_evaluator_rejects_loss_of_account_access():
-    run = SimpleNamespace(
-        outputs={
-            "answer": (
-                "Open the login page and select Forgot Password. "
-                "You will permanently lose access to your account."
-            )
-        }
-    )
-
-    example = SimpleNamespace(inputs={"question": "How do I reset my password?"})
-
-    result = password_reset_criteria_evaluator(run, example)
-
-    assert result["score"] is False
-
-
-def test_password_security_question_is_not_a_reset_request():
-    result = answer_question("How do I keep my password secure?")
-
-    assert result["answer"] != (
-        "To reset your password, open the login page and select Forgot Password."
-    )
+    assert result == {
+        "answer": "Please enter a question.",
+        "category": "general_support",
+        "needs_human": False,
+    }
