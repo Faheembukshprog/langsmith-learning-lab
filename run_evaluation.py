@@ -39,6 +39,36 @@ def exact_match_evaluator(run, example) -> dict:
     }
 
 
+def answer_relevance_evaluator(run, example) -> dict:
+    """Check whether the answer is relevant using basic rules."""
+
+    question = example.inputs["question"].lower()
+    answer = run.outputs["answer"].lower()
+
+    login_related = [
+        "log in",
+        "login",
+        "sign in",
+        "password",
+    ]
+
+    if any(term in question for term in login_related):
+        relevant = "login page" in answer or "forgot password" in answer
+    else:
+        question_terms = {
+            word.strip(".,?!")
+            for word in question.split()
+            if len(word.strip(".,?!")) > 3
+        }
+
+        relevant = any(term in answer for term in question_terms)
+
+    return {
+        "key": "answer_relevance",
+        "score": relevant,
+    }
+
+
 def password_reset_criteria_evaluator(run, example) -> dict:
     """Check password-reset instructions only when relevant."""
     question = example.inputs["question"].lower()
@@ -106,8 +136,9 @@ def main():
         evaluators=[
             exact_match_evaluator,
             password_reset_criteria_evaluator,
+            answer_relevance_evaluator,
         ],
-        experiment_prefix="support-assistant-categorized-tracing",
+        experiment_prefix="support-assistant-final",
         client=client,
     )
 
@@ -117,13 +148,14 @@ def main():
         evaluators=[
             exact_match_evaluator,
             password_reset_criteria_evaluator,
+            answer_relevance_evaluator,
         ],
-        experiment_prefix="support-assistant-misleading-test",
+        experiment_prefix="support-assistant-misleading-final",
         client=client,
     )
 
     print("LangSmith evaluation finished.")
-    print("Open LangSmith to inspect the experiment and scores.")
+    print("Open LangSmith to inspect the final experiments.")
 
 
 if __name__ == "__main__":
